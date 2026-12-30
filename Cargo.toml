@@ -1,0 +1,18 @@
+[package]
+name = "cos-idl"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cos-abi = { path = "../../crates/cos-abi" }
+substrate-abi = { path = "../../crates/substrate-abi" }
+prettyplease = "0.2"
+proc-macro2 = "1"
+quote = "1"
+serde = { version = "1", features = ["derive"] }
+syn = { version = "2", features = ["full"] }
+toml = "0.9"
+
+[dev-dependencies]
+cos-sdk = { path = "../../crates/cos-sdk" }
