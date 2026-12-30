@@ -1,8 +1,8 @@
 # COS IDL Surface Language Specification
 
-This document specifies the lexical syntax, surface grammar, module layout, and static validation rules of the Capability OS Interface Definition Language (`.cos` files under [`idl/`](../idl/)), as implemented by [`tools/cos-idl`](../tools/cos-idl/).
+This document specifies the lexical syntax, surface grammar, module layout, and static validation rules of the Capability OS Interface Definition Language (`.cos` files such as the SDK's [`idl/`](../../cos-sdk/idl/)), as implemented by [`cos-idl`](../README.md).
 
-For the canonical hashed wire descriptor format, `SchemaHash` derivation, and IPC message register layout produced from these schemas, see Section 6 of [`docs/abi-spec.md`](abi-spec.md#6-language-neutral-canonical-descriptors-and-wire-format).
+For the canonical hashed wire descriptor format, `SchemaHash` derivation, and IPC message register layout produced from these schemas, see Section 6 of the SDK's [`abi-spec.md`](../../cos-sdk/docs/abi-spec.md#6-language-neutral-canonical-descriptors-and-wire-format).
 
 ---
 
@@ -168,4 +168,4 @@ Before code generation, `cos-idl` validates the entire schema graph:
 
 ## 5. Editor Support
 
-A zero-dependency VS Code syntax highlighting extension for `.cos` files lives in [`editors/vscode-cos-idl/`](../editors/vscode-cos-idl/).
+A zero-dependency VS Code syntax highlighting extension for `.cos` files lives in [`editors/vscode-cos-idl/`](../../vscode-cos-idl/).
