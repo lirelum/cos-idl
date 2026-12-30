@@ -1,10 +1,21 @@
 //! Host-side compiler for the language-independent capability OS schema.
+//!
+//! The `cos-idl` binary covers ordinary use. Build tools with extra outputs can
+//! call [`files::load`], the emitters and [`files::sync`] directly.
+pub mod files;
+mod hash;
 pub mod model;
 mod parse;
 mod validate;
 
 use model::*;
 use std::fmt::Write;
+
+/// Badge of the initial `OwnerFacet`. Object facets are numbered after it.
+/// Mirrors `cos_abi::OWNER_FACET_BADGE` in ABI version 1.
+const OWNER_FACET_BADGE: u64 = 1;
+/// Mirrors `cos_abi::MAX_INLINE_PAYLOAD` in ABI version 1.
+const MAX_INLINE_PAYLOAD: usize = 896;
 
 pub fn snake(name: &str) -> String {
     let mut out = String::new();
@@ -19,6 +30,13 @@ pub fn snake(name: &str) -> String {
         out.push(c.to_ascii_lowercase());
     }
     out
+}
+
+impl Module {
+    /// Base name for generated files, such as `core_stream`.
+    pub fn stem(&self) -> String {
+        self.path.replace("::", "_")
+    }
 }
 
 impl Schema {
@@ -120,11 +138,14 @@ impl Schema {
         out
     }
 
+    pub fn module(&self, path: &str) -> Option<&Module> {
+        self.modules.iter().find(|m| m.path == path)
+    }
+
     pub fn hash(&self, name: &str) -> u128 {
-        cos_abi::schema_hash_128(self.descriptor(name).as_bytes()).0
+        hash::schema_hash_128(self.descriptor(name).as_bytes())
     }
 }
 
 pub mod emit_c;
 pub mod emit_rust;
-pub mod manifest;

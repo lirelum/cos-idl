@@ -1,164 +1,118 @@
-//! Generate all files in memory first, including in read-only --check mode.
-use cos_idl::{emit_c, emit_rust, manifest, model::*, snake};
-use std::{collections::BTreeMap, env, fmt::Write, fs, path::Path, process::ExitCode};
+//! Command-line front end. All outputs are generated in memory first, including
+//! in read-only --check mode.
+use cos_idl::{emit_c, emit_rust, files};
+use std::{collections::BTreeMap, env, path::PathBuf, process::ExitCode};
 
-const BOARD: &str = "manifests/qemu-aarch64-virt.toml";
-const SDK: &str = "crates/cos-sdk/src/protocols/generated";
-const HEADERS: &str = "c/include/cos/gen";
-const PRIVATE_HEADERS: &str = "crates/substrate-sdk/include/cos/gen";
+const USAGE: &str = "\
+usage: cos-idl [--check] [--include PATH]... [--rust FILE] [--rust-dir DIR] [--c-dir DIR] SOURCE...
 
-fn read(path: &Path) -> Result<String, String> {
-    fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+SOURCE and PATH are .cos files or directories of <layer>/<module>.cos files.
+Bindings are generated for SOURCE modules only; includes just resolve imports.
+
+  --include PATH   schemas that sources may import from, such as cos-sdk/idl
+  --rust FILE      write the Rust bindings of a single source module to FILE
+  --rust-dir DIR   write <layer>_<module>.rs per source module, and a mod.rs
+  --c-dir DIR      write <layer>_<module>.h per source module
+  --check          write nothing; fail if any output is missing or out of date";
+
+#[derive(Default)]
+struct Options {
+    sources: Vec<PathBuf>,
+    includes: Vec<PathBuf>,
+    rust: Option<PathBuf>,
+    rust_dir: Option<PathBuf>,
+    c_dir: Option<PathBuf>,
+    check: bool,
 }
 
-fn entries(path: &Path) -> Result<Vec<std::path::PathBuf>, String> {
-    let mut entries = fs::read_dir(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .map(|e| e.map(|entry| entry.path()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    entries.sort();
-    Ok(entries)
-}
-
-fn load(root: &Path) -> Result<Schema, String> {
-    let mut sources = vec![];
-    for layer in entries(&root.join("idl"))? {
-        if !layer.is_dir() {
-            continue;
-        }
-        for file in entries(&layer)? {
-            if file.extension().is_some_and(|ext| ext == "cos") {
-                let path = format!(
-                    "{}::{}",
-                    layer.file_name().unwrap().to_string_lossy(),
-                    file.file_stem().unwrap().to_string_lossy()
-                );
-                sources.push((path, read(&file)?));
-            }
-        }
-    }
-    Schema::parse(sources.iter().map(|(p, s)| (p.as_str(), s.as_str())))
-}
-
-// The shim only depends on the substrate ABI, never on the SDK.
-fn internal_constants(schema: &Schema, module: &Module, mut out: String) -> String {
-    for decl in &module.decls {
-        if let Kind::Interface(methods) = &decl.kind {
-            let name = snake(&decl.name).to_uppercase();
-            writeln!(out, "pub const {name}_SCHEMA_HASH: ::cos_abi::SchemaHash = ::cos_abi::SchemaHash({:#034x});", schema.hash(&decl.name)).unwrap();
-            for method in methods {
-                writeln!(
-                    out,
-                    "pub const {name}_METHOD_{}: ::cos_abi::MethodId = {};",
-                    method.name.to_uppercase(),
-                    method.ordinal
-                )
-                .unwrap();
-            }
+fn options(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
+    let mut out = Options::default();
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let mut value = || {
+            args.next()
+                .map(PathBuf::from)
+                .ok_or_else(|| format!("{arg} requires a value"))
+        };
+        match arg.as_str() {
+            "--check" => out.check = true,
+            "--include" => out.includes.push(value()?),
+            "--rust" => out.rust = Some(value()?),
+            "--rust-dir" => out.rust_dir = Some(value()?),
+            "--c-dir" => out.c_dir = Some(value()?),
+            flag if flag.starts_with('-') => return Err(format!("unknown option {flag}")),
+            source => out.sources.push(source.into()),
         }
     }
-    out
+    if out.sources.is_empty() {
+        return Err("no schema sources given".into());
+    }
+    if out.rust.is_none() && out.rust_dir.is_none() && out.c_dir.is_none() {
+        return Err("no outputs given".into());
+    }
+    Ok(out)
 }
 
-fn outputs(root: &Path) -> Result<BTreeMap<String, String>, String> {
-    let schema = load(root)?;
-    let mut files: BTreeMap<_, _> = manifest::generate(&read(&root.join(BOARD))?, &schema)
-        .map_err(|e| format!("{BOARD}: {e}"))?
-        .into_iter()
-        .collect();
+fn run(options: &Options) -> Result<(), String> {
+    let (schema, selected) = files::load(&options.sources, &options.includes)?;
+    if options.rust.is_some() && selected.len() != 1 {
+        return Err("--rust takes exactly one source module; use --rust-dir".into());
+    }
+    let mut outputs = BTreeMap::new();
     let mut index = String::from("// Generated by cos-idl. Do not edit.\n");
-    for module in &schema.modules {
-        let stem = module.path.replace("::", "_");
-        let banner = format!(
-            "// Generated by cos-idl from {}. Do not edit.\n",
-            module.path
-        );
-        let rust = format!("{banner}{}", emit_rust::emit(&schema, module)?);
-        let path = if let Some(app) = module.path.strip_prefix("apps::") {
-            format!("crates/{}/src/generated.rs", app.replace('_', "-"))
-        } else if module.path == "internal::substrate" {
-            files.insert(
-                "crates/substrate-abi/src/generated.rs".into(),
-                internal_constants(&schema, module, banner),
-            );
-            "crates/substrate-sdk/src/generated.rs".into()
-        } else {
-            writeln!(index, "mod {stem};\npub use {stem}::*;").unwrap();
-            format!("{SDK}/{stem}.rs")
-        };
-        files.insert(path, rust);
-        let headers = if module.path.starts_with("internal::") {
-            PRIVATE_HEADERS
-        } else {
-            HEADERS
-        };
-        files.insert(
-            format!("{headers}/{stem}.h"),
-            emit_c::emit(&schema, module)?,
-        );
-    }
-    files.insert(format!("{SDK}/mod.rs"), index);
-    Ok(files)
-}
-
-fn run(root: &Path, check: bool) -> Result<(), String> {
-    let files = outputs(root)?;
-    let mut drift = vec![];
-    for (path, source) in &files {
-        let dest = root.join(path);
-        if fs::read(&dest).is_ok_and(|old| old == source.as_bytes()) {
-            continue;
+    for module in schema.modules.iter().filter(|m| selected.contains(&m.path)) {
+        let stem = module.stem();
+        let rust = emit_rust::emit_file(&schema, module)?;
+        if let Some(dir) = &options.rust_dir {
+            index.push_str(&format!("mod {stem};\npub use {stem}::*;\n"));
+            outputs.insert(dir.join(format!("{stem}.rs")), rust.clone());
         }
-        if check {
-            drift.push(format!("missing or changed: {path}"));
-        } else {
-            fs::create_dir_all(dest.parent().unwrap())
-                .and_then(|_| fs::write(&dest, source))
-                .map_err(|e| format!("{path}: {e}"))?;
-            println!("wrote {path}");
-        }
-    }
-    for dir in [SDK, HEADERS, PRIVATE_HEADERS] {
-        if !root.join(dir).is_dir() {
-            continue;
-        }
-        for path in entries(&root.join(dir))? {
-            let rel = path.strip_prefix(root).unwrap().to_string_lossy();
-            if !files.contains_key(rel.as_ref())
-                && path.is_file()
-                && read(&path)?
-                    .lines()
-                    .next()
-                    .is_some_and(|s| s.contains("Generated by cos-idl"))
+        if let Some(file) = &options.rust {
+            // These imports resolve to sibling modules, which only --rust-dir writes.
+            if let Some((path, _)) = module
+                .imports
+                .iter()
+                .find(|(path, _)| path.starts_with("apps::"))
             {
-                drift.push(format!("obsolete generated file, remove {rel}"));
+                return Err(format!(
+                    "{} imports {path}; generate both with --rust-dir",
+                    module.path
+                ));
             }
+            outputs.insert(file.clone(), rust);
+        }
+        if let Some(dir) = &options.c_dir {
+            outputs.insert(
+                dir.join(format!("{stem}.h")),
+                emit_c::emit(&schema, module)?,
+            );
         }
     }
-    if drift.is_empty() {
-        Ok(())
-    } else {
-        Err(drift.join("\n"))
+    if let Some(dir) = &options.rust_dir {
+        outputs.insert(dir.join("mod.rs"), index);
     }
+    let owned: Vec<_> = [&options.rust_dir, &options.c_dir]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    files::sync(&outputs, &owned, options.check)
 }
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
-    let check = match args.as_slice() {
-        [] => false,
-        [flag] if flag == "--check" => true,
-        _ => {
-            eprintln!("usage: cos-idl [--check]");
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    let options = match options(args) {
+        Ok(options) => options,
+        Err(e) => {
+            eprintln!("cos-idl: {e}\n\n{USAGE}");
             return ExitCode::FAILURE;
         }
     };
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    match run(root, check) {
+    match run(&options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("cos-idl: {e}");

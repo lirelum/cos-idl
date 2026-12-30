@@ -201,7 +201,7 @@ impl Parser<'_> {
             "object" => {
                 self.expect("{")?;
                 let mut facets = vec![];
-                let mut badge = cos_abi::OWNER_FACET_BADGE + 1;
+                let mut badge = crate::OWNER_FACET_BADGE + 1;
                 while !self.eat("}") {
                     self.expect("facet")?;
                     let name = self.ident()?;

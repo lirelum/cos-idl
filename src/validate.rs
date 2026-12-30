@@ -209,7 +209,7 @@ fn width(
             if let Kind::Struct(fields) = &schema.decl(name).kind {
                 for field in fields {
                     size += width(schema, &field.ty, sizes)?;
-                    if size > cos_abi::MAX_INLINE_PAYLOAD {
+                    if size > crate::MAX_INLINE_PAYLOAD {
                         return Err(format!("{name} exceeds inline payload limit"));
                     }
                 }
@@ -281,7 +281,7 @@ pub fn validate(schema: &mut Schema) -> Result<(), String> {
                     for p in &m.params {
                         request += measure(&p.ty)?;
                     }
-                    if request > cos_abi::MAX_INLINE_PAYLOAD {
+                    if request > crate::MAX_INLINE_PAYLOAD {
                         return Err(format!(
                             "{}: {} exceeds inline payload limit",
                             decl.location, m.name
