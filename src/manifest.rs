@@ -353,10 +353,14 @@ mod tests {
             ("BLOCK_FACTORY", 10),
             ("CODE_DRAFT", 11),
             ("CODE_PASSIVE_FAULTY", 21),
+            ("CODE_C_DRAFT", 22),
+            ("CODE_C_FILTER", 23),
+            ("CODE_C_REDACTOR", 24),
+            ("CODE_C_PASSIVE_BMP", 25),
         ] {
             assert!(slots.contains(&format!("INIT_SLOT_{name}: CapHandle = {slot};")));
         }
-        assert!(slots.contains("INIT_FIRST_FREE: CapHandle = 22;"));
+        assert!(slots.contains("INIT_FIRST_FREE: CapHandle = 26;"));
         let boot = &output[1].1;
         assert!(
             boot.find("SERIAL_FACTORY_SCHEMA_HASH").unwrap()
@@ -371,25 +375,25 @@ mod tests {
             "{BOARD}\n{}",
             r#"
 [[programs]]
-name = "c_draft"
-slot_const = "INIT_SLOT_CODE_C_DRAFT"
-elf = "build/c-draft.elf"
-build = { kind = "c", dir = "c/apps/c-draft" }
+name = "c_extra"
+slot_const = "INIT_SLOT_CODE_C_EXTRA"
+elf = "build/c-extra.elf"
+build = { kind = "c", dir = "c/apps/c-extra" }
 "#
         );
         let output = generate(&input, &drivers()).unwrap();
         assert!(
             output[0]
                 .1
-                .contains("INIT_SLOT_CODE_C_DRAFT: CapHandle = 22;")
+                .contains("INIT_SLOT_CODE_C_EXTRA: CapHandle = 26;")
         );
-        assert!(output[0].1.contains("INIT_FIRST_FREE: CapHandle = 23;"));
+        assert!(output[0].1.contains("INIT_FIRST_FREE: CapHandle = 27;"));
         assert!(
             output[1]
                 .1
-                .contains(r#"(boot::INIT_SLOT_CODE_C_DRAFT, image!("c-draft.elf"))"#)
+                .contains(r#"(boot::INIT_SLOT_CODE_C_EXTRA, image!("c-extra.elf"))"#)
         );
-        assert!(output[2].1.contains("C_APPS := c/apps/c-draft"));
+        assert!(output[2].1.contains("c/apps/c-extra"));
     }
 
     #[test]
