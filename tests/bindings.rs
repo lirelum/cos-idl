@@ -16,6 +16,8 @@ mod store;
 mod stream;
 #[path = "../../../crates/substrate-abi/src/generated.rs"]
 mod substrate;
+#[path = "../../../crates/substrate-sdk/src/generated.rs"]
+mod substrate_sdk;
 #[path = "../../../crates/fair-worker/src/generated.rs"]
 mod worker;
 
@@ -31,7 +33,7 @@ fn wire_vectors() {
     );
     assert_eq!(sdk::IMAGE_SCHEMA_HASH.0, 0xd185830b12aa67d998b87ec44a97fa9b);
     assert_eq!(
-        sdk::internal::SELF_CONTROL_SCHEMA_HASH,
+        substrate_sdk::SELF_CONTROL_SCHEMA_HASH,
         substrate::SELF_CONTROL_SCHEMA_HASH
     );
     let mut buf = [0; 8];

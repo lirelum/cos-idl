@@ -104,12 +104,13 @@ fn ident(name: &str) -> Ident {
     syn::parse_str(name).unwrap_or_else(|_| Ident::new_raw(name, Span::call_site()))
 }
 
-// SDK modules are siblings. Separate app crates refer to SDK types via its exports.
+// SDK modules are siblings. App and substrate-private crates use the SDK's exports.
 fn path(module: &Module, name: &str) -> TokenStream {
     let Some((source, _)) = module.imports.iter().find(|(_, item)| item == name) else {
         return quote!();
     };
-    if module.path.starts_with("apps::") && !source.starts_with("apps::") {
+    let in_sdk = |path: &str| !path.starts_with("apps::") && !path.starts_with("internal::");
+    if !in_sdk(&module.path) && in_sdk(source) {
         quote!(::cos_sdk::)
     } else {
         let sibling = ident(&source.replace("::", "_"));

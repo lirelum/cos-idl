@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, env, fmt::Write, fs, path::Path, process::ExitC
 const BOARD: &str = "manifests/qemu-aarch64-virt.toml";
 const SDK: &str = "crates/cos-sdk/src/protocols/generated";
 const HEADERS: &str = "c/include/cos/gen";
+const PRIVATE_HEADERS: &str = "crates/substrate-sdk/include/cos/gen";
 
 fn read(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
@@ -76,21 +77,24 @@ fn outputs(root: &Path) -> Result<BTreeMap<String, String>, String> {
         let rust = format!("{banner}{}", emit_rust::emit(&schema, module)?);
         let path = if let Some(app) = module.path.strip_prefix("apps::") {
             format!("crates/{}/src/generated.rs", app.replace('_', "-"))
+        } else if module.path == "internal::substrate" {
+            files.insert(
+                "crates/substrate-abi/src/generated.rs".into(),
+                internal_constants(&schema, module, banner),
+            );
+            "crates/substrate-sdk/src/generated.rs".into()
         } else {
-            if module.path == "internal::substrate" {
-                files.insert(
-                    "crates/substrate-abi/src/generated.rs".into(),
-                    internal_constants(&schema, module, banner),
-                );
-                writeln!(index, "pub mod {stem};\npub use {stem} as internal;").unwrap();
-            } else {
-                writeln!(index, "mod {stem};\npub use {stem}::*;").unwrap();
-            }
+            writeln!(index, "mod {stem};\npub use {stem}::*;").unwrap();
             format!("{SDK}/{stem}.rs")
         };
         files.insert(path, rust);
+        let headers = if module.path.starts_with("internal::") {
+            PRIVATE_HEADERS
+        } else {
+            HEADERS
+        };
         files.insert(
-            format!("{HEADERS}/{stem}.h"),
+            format!("{headers}/{stem}.h"),
             emit_c::emit(&schema, module)?,
         );
     }
@@ -115,7 +119,7 @@ fn run(root: &Path, check: bool) -> Result<(), String> {
             println!("wrote {path}");
         }
     }
-    for dir in [SDK, HEADERS] {
+    for dir in [SDK, HEADERS, PRIVATE_HEADERS] {
         if !root.join(dir).is_dir() {
             continue;
         }
