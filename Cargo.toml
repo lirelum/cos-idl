@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 cos-abi = { path = "../../crates/cos-abi" }
-substrate-abi = { path = "../../crates/substrate-abi" }
+substrate-abi = { path = "../../crates/substrate-abi", default-features = false }
 prettyplease = "0.2"
 proc-macro2 = "1"
 quote = "1"
