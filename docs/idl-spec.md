@@ -1,8 +1,8 @@
 # COS IDL Surface Language Specification
 
-This document specifies the lexical syntax, surface grammar, module layout, and static validation rules of the Capability OS Interface Definition Language (`.cos` files such as the SDK's [`idl/`](../../cos-sdk/idl/)), as implemented by [`cos-idl`](../README.md).
+This document specifies the lexical syntax, surface grammar, module layout, and static validation rules of the Capability OS Interface Definition Language (`.cos` files such as the SDK's [`idl/`](https://github.com/lirelum/cos-sdk/tree/main/idl)), as implemented by [`cos-idl`](../README.md).
 
-For the canonical hashed wire descriptor format, `SchemaHash` derivation, and IPC message register layout produced from these schemas, see Section 6 of the SDK's [`abi-spec.md`](../../cos-sdk/docs/abi-spec.md#6-language-neutral-canonical-descriptors-and-wire-format).
+For the canonical hashed wire descriptor format, `SchemaHash` derivation, and IPC message register layout produced from these schemas, see Section 6 of the SDK's [`abi-spec.md`](https://github.com/lirelum/cos-sdk/blob/main/docs/abi-spec.md#6-language-neutral-canonical-descriptors-and-wire-format).
 
 ---
 
@@ -23,11 +23,11 @@ Every schema file lives at `idl/<layer>/<module>.cos` and has module path `<laye
 
 ## 2. Lexical Grammar
 
-Source files are UTF-8. All tokens outside comments are strictly ASCII; comments may contain arbitrary UTF-8.
+Source files are UTF-8. Tokens use ASCII. Comments may contain arbitrary UTF-8.
 
 ### Whitespace and Comments
 
-- **Whitespace:** Any Unicode whitespace character (`char::is_whitespace`) separates tokens and is otherwise ignored.
+- **Whitespace:** The [parser](../src/CosIdl/Parse.hs) accepts Unicode whitespace between tokens.
 - **Line comments:** `//` starts a comment that runs to the next `\n` or end of file. Block comments (`/* ... */`) are not part of the language.
 
 ### Tokens
@@ -168,4 +168,4 @@ Before code generation, `cos-idl` validates the entire schema graph:
 
 ## 5. Editor Support
 
-A zero-dependency VS Code syntax highlighting extension for `.cos` files lives in [`editors/vscode-cos-idl/`](../../vscode-cos-idl/).
+A zero-dependency VS Code syntax highlighting extension for `.cos` files lives in [`vscode-cos-idl`](https://github.com/lirelum/vscode-cos-idl/blob/main/README.md).
