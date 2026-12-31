@@ -5,7 +5,7 @@ freestanding C11 headers. It is a host tool and does not depend on the OS or
 the SDK. The [language specification](docs/idl-spec.md) covers the schema syntax.
 
 ```sh
-cargo install --path .
+cabal install
 ```
 
 ## Generate bindings for your own interface
@@ -46,5 +46,5 @@ in the digest.
 ## Develop
 
 ```sh
-cargo test
+cabal test
 ```
